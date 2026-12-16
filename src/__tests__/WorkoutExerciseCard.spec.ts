@@ -13,6 +13,8 @@ const calls: string[] = []
 const rows = new Map<number, ExerciseSet>()
 /** Set updates in call order, as [id, payload]. */
 const updates: Array<[number, Record<string, unknown>]> = []
+/** When set, update responses wait here until the test releases them. */
+let heldUpdates: Array<() => void> | null = null
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
@@ -31,7 +33,10 @@ vi.mock('@/lib/supabase', () => ({
               updates.push([id, payload])
               const row = { ...rows.get(id)!, ...payload }
               rows.set(id, row)
-              return Promise.resolve({ data: row, error: null })
+              const result = { data: { ...row }, error: null }
+              if (!heldUpdates) return Promise.resolve(result)
+              const held = heldUpdates
+              return new Promise((resolve) => held.push(() => resolve(result)))
             },
           }),
         }),
@@ -236,6 +241,7 @@ describe('WorkoutExerciseCard first-set weight', () => {
     vi.clearAllMocks()
     updates.length = 0
     rows.clear()
+    heldUpdates = null
   })
 
   async function mountWithSets(weights: number[], { carryFirstSetWeight = true } = {}) {
@@ -308,5 +314,25 @@ describe('WorkoutExerciseCard first-set weight', () => {
 
     expect(updates).toEqual([[11, { weight_kg: 55 }]])
     expect(weights(wrapper)).toEqual(['55', '50', '50'])
+  })
+
+  it('keeps reps typed while the weight save is still in flight', async () => {
+    const wrapper = await mountWithSets([50])
+    heldUpdates = []
+
+    // kg is committed; the user is already typing reps when the save answers.
+    await changeInput(wrapper, 0, '55')
+    const reps = wrapper.findAll('.we-card__input')[1]!.element as HTMLInputElement
+    reps.value = '12'
+    for (const release of heldUpdates.splice(0)) release()
+    await flushPromises()
+    expect(reps.value).toBe('12')
+
+    // And committing reps before the weight save answers keeps both.
+    await changeInput(wrapper, 0, '60')
+    await changeInput(wrapper, 1, '8')
+    for (const release of heldUpdates.splice(0)) release()
+    await flushPromises()
+    expect(inputValues(wrapper)).toEqual(['60', '8'])
   })
 })

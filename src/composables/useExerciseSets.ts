@@ -82,13 +82,12 @@ export function useExerciseSets() {
     id: number,
     payload: Partial<Pick<ExerciseSet, 'weight_kg' | 'reps' | 'duration_seconds' | 'distance_km'>>,
   ) {
-    const idx = sets.value.findIndex((s) => s.id === id)
     // Apply optimistically so local state (e.g. the prefill in handleAddSet)
     // reflects the edit immediately, rather than only after the round trip.
-    const previous = idx !== -1 ? sets.value[idx] : undefined
-    if (idx !== -1 && previous) sets.value[idx] = { ...previous, ...payload }
+    const previous = sets.value.find((s) => s.id === id)
+    replaceSet(id, (s) => ({ ...s, ...payload }))
 
-    const { data, error: err } = await supabase
+    const { error: err } = await supabase
       .from('exercise_sets')
       .update(payload)
       .eq('id', id)
@@ -96,10 +95,26 @@ export function useExerciseSets() {
       .single()
     if (err) {
       error.value = err.message
-      if (idx !== -1 && previous) sets.value[idx] = previous
-      return
+      // Undo only the fields this call wrote, and only if nothing newer replaced them.
+      if (previous) {
+        replaceSet(id, (s) => {
+          const reverted = { ...s }
+          for (const key of Object.keys(payload) as Array<keyof typeof payload>) {
+            if (s[key] === payload[key]) reverted[key] = previous[key]
+          }
+          return reverted
+        })
+      }
     }
-    if (idx !== -1) sets.value[idx] = data as ExerciseSet
+    // On success local state already holds the edit. Writing the server's row
+    // back would re-render the card mid-typing (resetting the input you are in)
+    // and overwrite edits made while this request was in flight.
+  }
+
+  function replaceSet(id: number, change: (s: ExerciseSet) => ExerciseSet) {
+    const idx = sets.value.findIndex((s) => s.id === id)
+    const current = sets.value[idx]
+    if (current) sets.value[idx] = change(current)
   }
 
   async function deleteSet(id: number) {

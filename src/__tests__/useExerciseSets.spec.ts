@@ -320,4 +320,54 @@ describe('useExerciseSets.fetchPreviousSets', () => {
 
     expect(sets.value[0]?.weight_kg).toBe(25)
   })
+
+  it('updateSet rolls back only its own fields when the save fails', async () => {
+    const results: Array<(v: { data: unknown; error: { message: string } | null }) => void> = []
+    const mockUpdateSingle = vi.fn(() => new Promise((resolve) => results.push(resolve)))
+
+    vi.mocked(supabase.from).mockImplementation((table: string) => {
+      if (table === 'exercise_sets') {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({ order: mockSetsEqOrder })),
+          })),
+          update: vi.fn(() => ({
+            eq: vi.fn(() => ({ select: vi.fn(() => ({ single: mockUpdateSingle })) })),
+          })),
+        } as never
+      }
+      return {} as never
+    })
+
+    mockSetsEqOrder.mockResolvedValue({
+      data: [
+        {
+          id: 1,
+          workout_exercise_id: 99,
+          set_number: 1,
+          weight_kg: 20,
+          reps: 8,
+          duration_seconds: null,
+          distance_km: null,
+          created_at: 'x',
+        },
+      ],
+      error: null,
+    })
+
+    const { sets, error, fetchSets, updateSet } = useExerciseSets()
+    await fetchSets(99)
+
+    const weight = updateSet(1, { weight_kg: 25 })
+    const reps = updateSet(1, { reps: 10 })
+
+    results[1]!({ data: { id: 1, weight_kg: 25, reps: 10 }, error: null })
+    await reps
+    results[0]!({ data: null, error: { message: 'offline' } })
+    await weight
+
+    expect(error.value).toBe('offline')
+    expect(sets.value[0]?.weight_kg).toBe(20)
+    expect(sets.value[0]?.reps).toBe(10)
+  })
 })
