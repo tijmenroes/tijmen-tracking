@@ -1,7 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import WorkoutExerciseCard from '@/components/WorkoutExerciseCard.vue'
 import type { ExerciseSet, WorkoutExercise } from '@/types/fitness'
+import { useRestTimer } from '@/composables/useRestTimer'
 
 const mockDeleteEq = vi.fn<(col: string, val: number) => Promise<{ error: null }>>()
 /** Single-row insert (the mount-time empty set). Resolved by the test. */
@@ -334,5 +336,105 @@ describe('WorkoutExerciseCard first-set weight', () => {
     for (const release of heldUpdates.splice(0)) release()
     await flushPromises()
     expect(inputValues(wrapper)).toEqual(['60', '8'])
+  })
+})
+
+describe('WorkoutExerciseCard rest timer', () => {
+  const timer = useRestTimer()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    updates.length = 0
+    rows.clear()
+    heldUpdates = null
+    timer.setEnabled(true)
+    timer.setDurationSeconds(120)
+    timer.stop()
+  })
+
+  afterEach(() => {
+    timer.stop()
+    vi.useRealTimers()
+  })
+
+  async function mountCard({ restTimer = true } = {}) {
+    const wrapper = mount(WorkoutExerciseCard, {
+      props: {
+        workoutExercise,
+        initialSets: [
+          row({ id: 11, set_number: 1, weight_kg: 50, reps: 10 }),
+          row({ id: 12, set_number: 2, weight_kg: 50, reps: 10 }),
+        ],
+        previousSets: [],
+        restTimer,
+        onUpdateExtra: vi.fn<() => Promise<void>>(),
+      },
+    })
+    await flushPromises()
+    return wrapper
+  }
+
+  /** The element right after each set row: a timer bar or the next row. */
+  function timerAfterRow(wrapper: VueWrapper, index: number) {
+    const next = wrapper.findAll('.we-card__set-row')[index]!.element.nextElementSibling
+    return next?.classList.contains('rest-timer') ? next : null
+  }
+
+  it('starts below the set that was just entered, not for prefilled sets', async () => {
+    vi.useFakeTimers()
+    const wrapper = await mountCard()
+    expect(wrapper.find('.rest-timer').exists()).toBe(false)
+
+    await changeInput(wrapper, 3, '8')
+
+    expect(wrapper.findAll('.rest-timer')).toHaveLength(1)
+    expect(timerAfterRow(wrapper, 1)).not.toBeNull()
+    expect(wrapper.find('.rest-timer__time').text()).toBe('2:00')
+
+    vi.advanceTimersByTime(1000)
+    await nextTick()
+    expect(wrapper.find('.rest-timer__time').text()).toBe('1:59')
+
+    // Entering the next set moves it there and starts over.
+    await changeInput(wrapper, 0, '55')
+    expect(timerAfterRow(wrapper, 0)).not.toBeNull()
+    expect(timerAfterRow(wrapper, 1)).toBeNull()
+    expect(wrapper.find('.rest-timer__time').text()).toBe('2:00')
+  })
+
+  it('does not start when a value is cleared', async () => {
+    const wrapper = await mountCard()
+    await changeInput(wrapper, 1, '')
+    expect(wrapper.find('.rest-timer').exists()).toBe(false)
+  })
+
+  it('starts at the bottom of the card from its button, and stops with ×', async () => {
+    const wrapper = await mountCard()
+
+    await wrapper.find('.we-card__timer-btn').trigger('click')
+    expect(wrapper.find('.we-card__card-timer').exists()).toBe(true)
+    expect(timerAfterRow(wrapper, 1)).toBeNull()
+
+    await wrapper.find('.rest-timer__stop').trigger('click')
+    expect(wrapper.find('.rest-timer').exists()).toBe(false)
+  })
+
+  it('stays hidden when switched off in the profile', async () => {
+    timer.setEnabled(false)
+    const wrapper = await mountCard()
+
+    await changeInput(wrapper, 1, '12')
+
+    expect(wrapper.find('.we-card__timer-btn').exists()).toBe(false)
+    expect(wrapper.find('.rest-timer').exists()).toBe(false)
+  })
+
+  it('is not offered for a saved workout', async () => {
+    const wrapper = await mountCard({ restTimer: false })
+
+    await changeInput(wrapper, 1, '12')
+
+    expect(wrapper.find('.we-card__timer-btn').exists()).toBe(false)
+    expect(wrapper.find('.rest-timer').exists()).toBe(false)
   })
 })

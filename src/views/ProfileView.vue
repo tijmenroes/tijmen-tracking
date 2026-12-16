@@ -47,6 +47,55 @@
         </div>
       </div>
 
+      <!-- Rest timer (stored on this device, applies at once) -->
+      <div class="card profile__section">
+        <div class="profile__section-label">Rusttimer</div>
+        <p class="profile__section-hint">Start na het invullen van een set tijdens een workout.</p>
+        <div class="theme-toggle" role="group" aria-label="Rusttimer aan of uit">
+          <button
+            type="button"
+            class="theme-toggle__option"
+            :class="{ 'theme-toggle__option--active': restTimerEnabled }"
+            :aria-pressed="restTimerEnabled"
+            @click="setRestTimerEnabled(true)"
+          >
+            Aan
+          </button>
+          <button
+            type="button"
+            class="theme-toggle__option"
+            :class="{ 'theme-toggle__option--active': !restTimerEnabled }"
+            :aria-pressed="!restTimerEnabled"
+            @click="setRestTimerEnabled(false)"
+          >
+            Uit
+          </button>
+        </div>
+        <div v-if="restTimerEnabled" class="rest-stepper">
+          <button
+            type="button"
+            class="rest-stepper__btn"
+            aria-label="Korter"
+            :disabled="restSeconds <= MIN_REST_SECONDS"
+            @click="setRestSeconds(restSeconds - REST_STEP_SECONDS)"
+          >
+            −
+          </button>
+          <span class="rest-stepper__value" aria-live="polite">{{
+            formatRestTime(restSeconds)
+          }}</span>
+          <button
+            type="button"
+            class="rest-stepper__btn"
+            aria-label="Langer"
+            :disabled="restSeconds >= MAX_REST_SECONDS"
+            @click="setRestSeconds(restSeconds + REST_STEP_SECONDS)"
+          >
+            +
+          </button>
+        </div>
+      </div>
+
       <!-- Current weight (read-only, from weight logs) -->
       <div class="card profile__section">
         <div class="profile__section-label">Huidig gewicht</div>
@@ -85,7 +134,8 @@
       <div class="card profile__section">
         <label class="profile__section-label" for="llm-prompt">AI prompt prefix</label>
         <p class="profile__section-hint">
-          Deze tekst wordt bovenaan iedere AI-export geplaatst. Gebruik het om context te geven aan het taalmodel.
+          Deze tekst wordt bovenaan iedere AI-export geplaatst. Gebruik het om context te geven aan
+          het taalmodel.
         </p>
         <textarea
           id="llm-prompt"
@@ -112,9 +162,22 @@ import { useRouter } from 'vue-router'
 import { useProfileStore } from '@/stores/profile'
 import { useWeights } from '@/composables/useWeights'
 import { useTheme } from '@/composables/useTheme'
+import {
+  useRestTimer,
+  formatRestTime,
+  MIN_REST_SECONDS,
+  MAX_REST_SECONDS,
+  REST_STEP_SECONDS,
+} from '@/composables/useRestTimer'
 
 const router = useRouter()
 const { theme, setTheme } = useTheme()
+const {
+  enabled: restTimerEnabled,
+  durationSeconds: restSeconds,
+  setEnabled: setRestTimerEnabled,
+  setDurationSeconds: setRestSeconds,
+} = useRestTimer()
 const profileStore = useProfileStore()
 const { weights, fetchWeights } = useWeights()
 
@@ -146,7 +209,10 @@ onMounted(async () => {
     currentWeight.value = latest.weight
     if (latest.date) {
       const [y, m, d] = latest.date.split('-').map(Number)
-      currentWeightDate.value = new Date(y!, m! - 1, d!).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })
+      currentWeightDate.value = new Date(y!, m! - 1, d!).toLocaleDateString('nl-NL', {
+        day: 'numeric',
+        month: 'long',
+      })
     }
   }
 
@@ -170,7 +236,9 @@ async function handleSave() {
     saveError.value = err.message
   } else {
     saveSuccess.value = true
-    setTimeout(() => { saveSuccess.value = false }, 2000)
+    setTimeout(() => {
+      saveSuccess.value = false
+    }, 2000)
   }
 }
 </script>
@@ -341,12 +409,47 @@ async function handleSave() {
   font-weight: 600;
   font-family: var(--font);
   cursor: pointer;
-  transition: background-color 150ms, color 150ms, box-shadow 150ms;
+  transition:
+    background-color 150ms,
+    color 150ms,
+    box-shadow 150ms;
 }
 
 .theme-toggle__option--active {
   background: var(--color-card);
   color: var(--color-text);
   box-shadow: var(--shadow-chip-active);
+}
+
+.rest-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.rest-stepper__btn {
+  width: 44px;
+  height: 40px;
+  border: none;
+  border-radius: 10px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 20px;
+  font-weight: 600;
+  font-family: var(--font);
+  cursor: pointer;
+}
+
+.rest-stepper__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.rest-stepper__value {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
 }
 </style>

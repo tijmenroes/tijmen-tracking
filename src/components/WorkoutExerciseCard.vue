@@ -75,52 +75,62 @@
     <!-- Current sets -->
     <div class="we-card__sets">
       <div v-if="sets.length === 0" class="we-card__sets-empty">Nog geen sets gelogd.</div>
-      <div v-for="(s, idx) in sets" :key="s.id" class="we-card__set-row">
-        <span class="we-card__set-num">{{ idx + 1 }}</span>
+      <template v-for="(s, idx) in sets" :key="s.id">
+        <div class="we-card__set-row">
+          <span class="we-card__set-num">{{ idx + 1 }}</span>
 
-        <template v-if="workoutExercise.exercise?.type === 'strength'">
-          <input
-            class="we-card__input"
-            type="text"
-            inputmode="decimal"
-            placeholder="kg"
-            :value="s.weight_kg ?? ''"
-            @change="updateSet(s.id, 'weight_kg', $event)"
-          />
-          <input
-            class="we-card__input"
-            type="number"
-            inputmode="numeric"
-            placeholder="reps"
-            :value="s.reps ?? ''"
-            @change="updateSet(s.id, 'reps', $event)"
-          />
-        </template>
+          <template v-if="workoutExercise.exercise?.type === 'strength'">
+            <input
+              class="we-card__input"
+              type="text"
+              inputmode="decimal"
+              placeholder="kg"
+              :value="s.weight_kg ?? ''"
+              @change="updateSet(s.id, 'weight_kg', $event)"
+            />
+            <input
+              class="we-card__input"
+              type="number"
+              inputmode="numeric"
+              placeholder="reps"
+              :value="s.reps ?? ''"
+              @change="updateSet(s.id, 'reps', $event)"
+            />
+          </template>
 
-        <template v-else>
-          <input
-            class="we-card__input we-card__input--wide"
-            type="number"
-            inputmode="numeric"
-            placeholder="seconden"
-            :value="s.duration_seconds ?? ''"
-            @change="updateSet(s.id, 'duration_seconds', $event)"
-          />
-          <input
-            class="we-card__input"
-            type="text"
-            inputmode="decimal"
-            placeholder="km"
-            :value="s.distance_km ?? ''"
-            @change="updateSet(s.id, 'distance_km', $event)"
-          />
-        </template>
+          <template v-else>
+            <input
+              class="we-card__input we-card__input--wide"
+              type="number"
+              inputmode="numeric"
+              placeholder="seconden"
+              :value="s.duration_seconds ?? ''"
+              @change="updateSet(s.id, 'duration_seconds', $event)"
+            />
+            <input
+              class="we-card__input"
+              type="text"
+              inputmode="decimal"
+              placeholder="km"
+              :value="s.distance_km ?? ''"
+              @change="updateSet(s.id, 'distance_km', $event)"
+            />
+          </template>
 
-        <button class="we-card__del" @click="handleDeleteSet(s.id)">−</button>
-      </div>
+          <button class="we-card__del" @click="handleDeleteSet(s.id)">−</button>
+        </div>
+        <RestTimerBar v-if="showRestTimer && timer.isAt(workoutExercise.id, s.id)" />
+      </template>
     </div>
 
     <button class="we-card__add-set" @click="handleAddSet">+ Set toevoegen</button>
+
+    <template v-if="showRestTimer">
+      <RestTimerBar v-if="timer.isAt(workoutExercise.id, null)" class="we-card__card-timer" />
+      <button class="we-card__timer-btn" type="button" @click="startCardTimer">
+        ⏱ Start rusttimer
+      </button>
+    </template>
 
     <!-- Extra data accordion -->
     <button class="we-card__accordion-toggle" @click="accordionOpen = !accordionOpen">
@@ -191,6 +201,8 @@ import {
   MAX_PREVIOUS_SETS,
 } from '@/utils/sessionRefs'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import RestTimerBar from '@/components/RestTimerBar.vue'
+import { useRestTimer } from '@/composables/useRestTimer'
 
 const props = defineProps<{
   workoutExercise: WorkoutExercise
@@ -203,6 +215,8 @@ const props = defineProps<{
   bestSet?: ExerciseSet | null
   /** Carry a new first-set weight over to the sets below it. Off for saved workouts. */
   carryFirstSetWeight?: boolean
+  /** Offer the rest timer (when it is switched on in the profile). Off for saved workouts. */
+  restTimer?: boolean
   onUpdateExtra: (
     id: number,
     payload: { notes?: string | null; pain_scale?: number | null },
@@ -220,6 +234,13 @@ const emit = defineEmits<{
 const { sets, addSet, updateSet: updateSetData, deleteSet, applyPreviousSets } = useExerciseSets()
 
 const previousSets = computed(() => props.previousSets ?? [])
+
+const timer = useRestTimer()
+const showRestTimer = computed(() => !!props.restTimer && timer.enabled.value)
+
+function startCardTimer() {
+  timer.start({ workoutExerciseId: props.workoutExercise.id, setId: null })
+}
 const bestSet = computed(() => props.bestSet ?? null)
 
 const accordionOpen = ref(false)
@@ -398,6 +419,10 @@ function updateSet(id: number, field: string, event: Event) {
   updateSetData(id, { [field]: num })
   input.value = num == null ? '' : String(num)
   for (const s of followers) updateSetData(s.id, { weight_kg: num })
+  // Only a value typed in starts the rest timer; prefilled sets never do.
+  if (showRestTimer.value && num != null) {
+    timer.start({ workoutExerciseId: props.workoutExercise.id, setId: id })
+  }
 }
 
 async function setPainScale(n: number | null) {
@@ -652,6 +677,23 @@ async function saveExtra() {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.we-card__card-timer {
+  margin: 10px 0 0;
+}
+
+.we-card__timer-btn {
+  display: block;
+  margin: 8px auto 0;
+  background: none;
+  border: none;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-2);
+  cursor: pointer;
+  font-family: var(--font);
 }
 
 .we-card__add-set {

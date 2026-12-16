@@ -37,6 +37,7 @@
           :previous-sets="previousSetsByExercise.get(we.exercise_id) ?? []"
           :best-set="bestSetByExercise.get(we.exercise_id) ?? null"
           :carry-first-set-weight="workout?.status === 'active'"
+          :rest-timer="workout?.status === 'active'"
           :on-update-extra="updateWorkoutExercise"
           @remove="handleRemoveExercise"
           @replace="startReplacing"
