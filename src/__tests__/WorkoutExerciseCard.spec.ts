@@ -415,6 +415,13 @@ describe('WorkoutExerciseCard rest timer', () => {
     expect(wrapper.find('.we-card__card-timer').exists()).toBe(true)
     expect(timerAfterRow(wrapper, 1)).toBeNull()
 
+    const [minus, plus] = wrapper.findAll('.rest-timer__adjust')
+    await plus!.trigger('click')
+    expect(wrapper.find('.rest-timer__time').text()).toBe('2:30')
+    await minus!.trigger('click')
+    await minus!.trigger('click')
+    expect(wrapper.find('.rest-timer__time').text()).toBe('1:30')
+
     await wrapper.find('.rest-timer__stop').trigger('click')
     expect(wrapper.find('.rest-timer').exists()).toBe(false)
   })

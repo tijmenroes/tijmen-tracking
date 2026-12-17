@@ -4,6 +4,9 @@ export const DEFAULT_REST_SECONDS = 120
 export const MIN_REST_SECONDS = 15
 export const MAX_REST_SECONDS = 600
 export const REST_STEP_SECONDS = 15
+/** −/+ on a running timer, and the shortest it can be made. */
+export const ADJUST_STEP_SECONDS = 30
+export const MIN_ADJUSTED_SECONDS = 30
 
 const ENABLED_KEY = 'restTimer.enabled'
 const DURATION_KEY = 'restTimer.seconds'
@@ -127,6 +130,38 @@ function stop() {
   forget(RUNNING_KEY)
 }
 
+/**
+ * Make the running timer longer or shorter (0:30 to 10:00); the time already
+ * rested keeps counting. More time on a finished timer runs it again from where
+ * it stopped.
+ */
+function adjust(deltaSeconds: number) {
+  const at = anchor.value
+  if (!at) return
+  const seconds = Math.min(
+    MAX_REST_SECONDS,
+    Math.max(MIN_ADJUSTED_SECONDS, totalSeconds.value + deltaSeconds),
+  )
+  const change = seconds - totalSeconds.value
+  if (change === 0) return
+
+  // A finished timer stopped counting, so extend it from now, not from its old end.
+  const from = interval === null ? Date.now() : endsAt.value
+  totalSeconds.value = seconds
+  endsAt.value = from + change * 1000
+  now.value = Date.now()
+
+  if (endsAt.value > now.value) {
+    persist(
+      RUNNING_KEY,
+      JSON.stringify({ ...at, startedAt: endsAt.value - seconds * 1000, seconds }),
+    )
+    if (interval === null) interval = setInterval(tick, 1000)
+  } else if (interval !== null) {
+    tick() // shortened below the time already rested: done now
+  }
+}
+
 function readRunning(): StoredTimer | null {
   try {
     const t = JSON.parse(readStored(RUNNING_KEY) ?? 'null') as Partial<StoredTimer> | null
@@ -177,6 +212,7 @@ export function useRestTimer() {
     finished,
     start,
     stop,
+    adjust,
     isAt,
     setEnabled,
     setDurationSeconds,

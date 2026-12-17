@@ -148,4 +148,75 @@ describe('useRestTimer', () => {
     const { timer } = await freshTimer()
     expect(timer.anchor.value).toBeNull()
   })
+
+  describe('adjust', () => {
+    it('adds or takes off 30 seconds while the rested time keeps counting', async () => {
+      const { timer } = await freshTimer()
+      timer.start({ workoutExerciseId: 20, setId: 11 })
+      vi.advanceTimersByTime(20_000)
+
+      timer.adjust(30)
+      expect(timer.remainingSeconds.value).toBe(130)
+      expect(timer.progress.value).toBeCloseTo(20 / 150)
+
+      timer.adjust(-30)
+      timer.adjust(-30)
+      expect(timer.remainingSeconds.value).toBe(70)
+
+      vi.advanceTimersByTime(1000)
+      expect(timer.remainingSeconds.value).toBe(69)
+    })
+
+    it('stays between 0:30 and 10:00', async () => {
+      const { timer } = await freshTimer()
+      timer.start({ workoutExerciseId: 20, setId: 11 })
+
+      for (let i = 0; i < 10; i++) timer.adjust(-30)
+      expect(timer.remainingSeconds.value).toBe(30)
+
+      for (let i = 0; i < 30; i++) timer.adjust(30)
+      expect(timer.remainingSeconds.value).toBe(600)
+    })
+
+    it('finishes at once when shortened below the time already rested', async () => {
+      const { timer } = await freshTimer()
+      timer.start({ workoutExerciseId: 20, setId: 11 })
+      vi.advanceTimersByTime(100_000)
+
+      timer.adjust(-30)
+
+      expect(timer.finished.value).toBe(true)
+      expect(localStorage.getItem('restTimer.running')).toBeNull()
+    })
+
+    it('runs a finished timer again for the added time', async () => {
+      const { timer } = await freshTimer()
+      timer.setDurationSeconds(30)
+      timer.start({ workoutExerciseId: 20, setId: 11 })
+      vi.advanceTimersByTime(90_000)
+      expect(timer.finished.value).toBe(true)
+
+      timer.adjust(30)
+
+      expect(timer.finished.value).toBe(false)
+      expect(timer.remainingSeconds.value).toBe(30)
+      expect(timer.progress.value).toBe(0.5)
+      vi.advanceTimersByTime(1000)
+      expect(timer.remainingSeconds.value).toBe(29)
+      vi.advanceTimersByTime(29_000)
+      expect(timer.finished.value).toBe(true)
+    })
+
+    it('keeps the adjusted time after a reload', async () => {
+      const before = await freshTimer()
+      before.timer.start({ workoutExerciseId: 20, setId: 11 })
+      vi.advanceTimersByTime(20_000)
+      before.timer.adjust(30)
+
+      const { timer } = await freshTimer()
+
+      expect(timer.remainingSeconds.value).toBe(130)
+      expect(timer.progress.value).toBeCloseTo(20 / 150)
+    })
+  })
 })
