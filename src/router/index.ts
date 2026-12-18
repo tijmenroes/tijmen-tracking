@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { resolveRouteTransition } from '@/composables/useRouteTransition'
+import { useWrappedStore } from '@/stores/wrapped'
+import { wrappedYear } from '@/utils/wrapped'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -112,6 +114,19 @@ const router = createRouter({
       name: 'profile',
       component: () => import('@/views/ProfileView.vue'),
       meta: { requiresAuth: true, navDepth: 1 },
+    },
+    {
+      path: '/wrapped',
+      name: 'wrapped',
+      component: () => import('@/views/WrappedView.vue'),
+      meta: { requiresAuth: true, navDepth: 1 },
+      // Without a story to show the page doesn't exist, also for a bookmarked link.
+      beforeEnter: async () => {
+        const wrappedStore = useWrappedStore()
+        const now = new Date()
+        await wrappedStore.load(wrappedYear(now))
+        return wrappedStore.isVisible(now) || { name: 'home' }
+      },
     },
   ],
 })

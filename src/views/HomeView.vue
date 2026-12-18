@@ -43,6 +43,8 @@
       </button>
     </div>
 
+    <WrappedBanner />
+
     <section class="newsboard" aria-labelledby="newsboard-title">
       <h2 id="newsboard-title" class="newsboard__title">Newsboard</h2>
       <p v-if="feedLoading" class="newsboard__status">Berichten laden…</p>
@@ -70,6 +72,7 @@ import { useProfileStore } from '@/stores/profile'
 import { useActivityFeedStore } from '@/stores/activityFeed'
 import { useWorkouts } from '@/composables/useWorkouts'
 import { renderActivityMessage } from '@/content/activityMessages'
+import WrappedBanner from '@/components/WrappedBanner.vue'
 
 const router = useRouter()
 const profileStore = useProfileStore()
